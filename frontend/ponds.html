@@ -9,9 +9,17 @@
   <body data-sb-page="ponds">
     <div id="sb-topbar-mount"></div>
     <main class="sb-main">
-      <h1 class="sb-page-title">纳潮池账登记</h1>
-      <p class="sb-subtitle">记录潮水涨落时的进水量与盐度变化，为后续蒸发池卤度关联提供依据。</p>
+      <h1 class="sb-page-title">纳潮池账登记 · 西滩闸木牌锁钉</h1>
+      <p class="sb-subtitle">记录潮水涨落时的进水量与盐度变化，为后续蒸发池卤度关联提供依据。<strong>西滩闸链锈蚀编号与池账木牌锁钉同源（saltbrine-03 / XT-GATE-03）；锁态是蒸发采集写口的唯一依据，禁止口述锁态代签。</strong></p>
       <div id="sb-ponds-alert" class="sb-alert sb-hidden"></div>
+
+      <section style="margin-bottom:1.5rem">
+        <h2 style="font-size:1.1rem;color:var(--sb-ocean)">闸链 · 木牌锁钉同源台账</h2>
+        <div id="sb-gate-panel" class="sb-gate-grid">
+          <div class="sb-card">锁态加载中…</div>
+        </div>
+      </section>
+
       <div class="sb-split">
         <section>
           <div class="sb-table-wrap">
@@ -32,10 +40,10 @@
         </section>
         <section>
           <form id="sb-tide-form" class="sb-form sb-hidden">
-            <h3 style="margin:0;color:var(--sb-ocean)">新登记</h3>
+            <h3 style="margin:0;color:var(--sb-ocean)">新登记池账</h3>
             <div class="sb-field">
               <label>纳潮池编码</label>
-              <input name="pond_code" placeholder="NC-A3" required />
+              <input name="pond_code" placeholder="NC-A3 / XT-03" required />
             </div>
             <div class="sb-field">
               <label>潮日</label>
@@ -58,6 +66,54 @@
               <textarea name="note" rows="2"></textarea>
             </div>
             <button type="submit" class="sb-btn">提交池账</button>
+          </form>
+
+          <form id="sb-gate-lock-form" class="sb-form sb-hidden" style="margin-top:1.25rem;border-top:1px solid var(--sb-border);padding-top:1rem">
+            <h3 style="margin:0;color:var(--sb-ocean)">锁钉入座（夜班交接抄录）</h3>
+            <div class="sb-field">
+              <label>闸牌键</label>
+              <select name="gate_key" id="sb-gate-key-select">
+                <option value="XT-03">XT-03 西滩闸（saltbrine-03）</option>
+              </select>
+            </div>
+            <div class="sb-field">
+              <label>木牌锁钉编号（须与同源编号一致）</label>
+              <input name="nail_no" value="XT-GATE-03" required />
+            </div>
+            <div class="sb-field">
+              <label>铁链锈蚀编号（须与同源编号一致）</label>
+              <input name="chain_no" value="XT-GATE-03" required />
+            </div>
+            <div class="sb-field" style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem">
+              <div>
+                <label>锁钉温度℃</label>
+                <input name="temp_nail_c" type="number" step="0.1" value="3.2" required />
+              </div>
+              <div>
+                <label>木牌温度℃</label>
+                <input name="temp_plaque_c" type="number" step="0.1" value="11.8" required />
+              </div>
+            </div>
+            <div class="sb-field" style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem">
+              <div>
+                <label>风向</label>
+                <input name="wind_dir" value="西北风" required />
+              </div>
+              <div>
+                <label>风力等级</label>
+                <input name="wind_level" value="3级" />
+              </div>
+            </div>
+            <div class="sb-field">
+              <label>采卤伕过闸足印/印泥编号（必填，不得快签）</label>
+              <input name="footprint_code" placeholder="FOOT-XT-03-01" required />
+            </div>
+            <div class="sb-field">
+              <label>交接备注</label>
+              <input name="note" value="夜班交接：链松半扣已复核，锁钉入座" />
+            </div>
+            <button type="submit" class="sb-btn sb-btn-danger">核验同源并锁钉</button>
+            <p class="sb-footnote">锁钉即写口放行依据；编号不符或缺少温差/风向抄录一律拒绝，禁止口述锁态代签。</p>
           </form>
         </section>
       </div>

@@ -23,6 +23,7 @@ from backend.ship_flow import ShipmentFlow
 from backend.store import SaltbrineStore, get_store, set_store
 from backend.chronicle import ChronicleService
 from backend.tide_flow import TideLedgerFlow
+from backend.tide_lock_flow import TideLockFlow
 
 ROOT = Path(__file__).resolve().parent
 FRONTEND = ROOT / "frontend"
@@ -32,6 +33,7 @@ app = FastAPI(title="盐田晒卤结晶台", version="1.0.0")
 
 identity = IdentityService()
 tide_flow = TideLedgerFlow()
+tide_lock_flow = TideLockFlow()
 evap_flow = EvaporateReadingFlow()
 seal_flow = BrineSealFlow()
 crystal_flow = CrystalGradeFlow()
@@ -96,6 +98,39 @@ class EvapLiveBody(BaseModel):
     surface_temp_c: float = 28.0
     tide_ledger_id: Optional[int] = None
     include_humidity: bool = False
+
+
+class GateRegisterBody(BaseModel):
+    gate_key: str
+    pond_code: str
+    gate_name: str = ""
+    source_seal_no: str
+    chain_rust_no: Optional[str] = None
+    plaque_nail_no: Optional[str] = None
+    chain_loose_half_turns: float = 0.0
+    note: str = ""
+
+
+class GateLockBody(BaseModel):
+    nail_no: str
+    chain_no: Optional[str] = None
+    temp_nail_c: Optional[float] = None
+    temp_plaque_c: Optional[float] = None
+    wind_dir: str = ""
+    wind_level: str = ""
+    footprint_code: str = ""
+    note: str = ""
+
+
+class GateUnlockBody(BaseModel):
+    reason: str = ""
+
+
+class GateVerifyBody(BaseModel):
+    round: int
+    chain_rust_no_seen: str
+    plaque_nail_no_seen: str
+    note: str = ""
 
 
 class SealBody(BaseModel):
@@ -230,6 +265,98 @@ def tide_register(body: TideBody, ticket: SessionTicket = Depends(require_writer
     return {"item": row}
 
 
+# ---------------------------------------------------------------------------
+# SB-F03：西滩闸链 ↔ 池账木牌锁钉同源台账、写口灯态、手工两遍核对、争用痕
+# ---------------------------------------------------------------------------
+
+@app.get("/api/tide/gates")
+def tide_gates_list(_: SessionTicket = Depends(require_reader)):
+    return {"items": tide_lock_flow.list_gates()}
+
+
+@app.get("/api/tide/lock-status")
+def tide_lock_status(_: SessionTicket = Depends(require_reader)):
+    return tide_lock_flow.lock_status()
+
+
+@app.post("/api/tide/gates")
+def tide_gate_register(body: GateRegisterBody, ticket: SessionTicket = Depends(require_writer)):
+    try:
+        row = tide_lock_flow.register_gate(
+            ticket.operator,
+            body.gate_key,
+            body.pond_code,
+            body.gate_name,
+            body.source_seal_no,
+            body.chain_rust_no,
+            body.plaque_nail_no,
+            body.chain_loose_half_turns,
+            body.note,
+        )
+    except PolicyViolation as e:
+        raise policy_to_http(e) from e
+    return {"item": row}
+
+
+@app.post("/api/tide/gates/{gate_key}/lock")
+def tide_gate_lock(gate_key: str, body: GateLockBody, ticket: SessionTicket = Depends(require_writer)):
+    try:
+        row = tide_lock_flow.lock_gate(
+            ticket.operator,
+            gate_key,
+            body.nail_no,
+            body.chain_no,
+            body.temp_nail_c,
+            body.temp_plaque_c,
+            body.wind_dir,
+            body.wind_level,
+            body.footprint_code,
+            body.note,
+        )
+    except PolicyViolation as e:
+        raise policy_to_http(e) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    return {"item": row}
+
+
+@app.post("/api/tide/gates/{gate_key}/unlock")
+def tide_gate_unlock(gate_key: str, body: GateUnlockBody, ticket: SessionTicket = Depends(require_writer)):
+    try:
+        row = tide_lock_flow.unlock_gate(ticket.operator, gate_key, body.reason)
+    except PolicyViolation as e:
+        raise policy_to_http(e) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    return {"item": row}
+
+
+@app.post("/api/tide/gates/{gate_key}/verify")
+def tide_gate_verify(gate_key: str, body: GateVerifyBody, ticket: SessionTicket = Depends(require_writer)):
+    try:
+        row = tide_lock_flow.record_verify(
+            ticket.operator,
+            gate_key,
+            body.round,
+            body.chain_rust_no_seen,
+            body.plaque_nail_no_seen,
+            body.note,
+        )
+    except PolicyViolation as e:
+        raise policy_to_http(e) from e
+    return {"item": row}
+
+
+@app.get("/api/tide/gates/{gate_key}/verify")
+def tide_gate_verify_list(gate_key: str, _: SessionTicket = Depends(require_reader)):
+    return {"items": tide_lock_flow.list_verifies(gate_key)}
+
+
+@app.get("/api/contention/traces")
+def contention_traces(_: SessionTicket = Depends(require_reader)):
+    return {"items": tide_lock_flow.list_contention_traces()}
+
+
 @app.get("/api/evap/readings")
 def evap_list(pool_code: Optional[str] = None, _: SessionTicket = Depends(require_reader)):
     return {"items": evap_flow.list_readings(pool_code)}
@@ -253,6 +380,8 @@ def evap_manual(body: EvapManualBody, ticket: SessionTicket = Depends(require_wr
         )
     except PolicyViolation as e:
         raise policy_to_http(e) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
     return {"item": row}
 
 
@@ -268,6 +397,8 @@ def evap_live(body: EvapLiveBody, ticket: SessionTicket = Depends(require_writer
         )
     except PolicyViolation as e:
         raise policy_to_http(e) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
     return {"item": row}
 
 

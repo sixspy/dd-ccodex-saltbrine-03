@@ -45,14 +45,14 @@ class ResourceMutex(StoreBindingMixin):
         return True
 
     def release(self, resource_key: str, holder: str) -> bool:
-        row = self.store.fetch_one(
-            "SELECT holder FROM sb_resource_lock WHERE resource_key=?",
-            (resource_key,),
-        )
-        if not row or row["holder"] != holder:
-            return False
-        self.store.execute("DELETE FROM sb_resource_lock WHERE resource_key=?", (resource_key,))
-        return True
+        # 单条条件删除原子完成「持有者核验 + 释放」，避免先 SELECT 后 DELETE
+        # 之间 TTL 过期被后继者接管而误删他人锁行。
+        with self.store.transaction() as conn:
+            cur = conn.execute(
+                "DELETE FROM sb_resource_lock WHERE resource_key=? AND holder=?",
+                (resource_key, holder),
+            )
+            return cur.rowcount > 0
 
     def sweep_expired(self) -> int:
         now_s = self.store.now_iso()

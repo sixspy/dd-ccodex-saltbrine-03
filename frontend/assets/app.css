@@ -318,3 +318,174 @@ table.sb-table {
   color: var(--sb-muted);
   margin-top: 1.5rem;
 }
+
+/* ===== SB-F03 西滩闸链 ↔ 池账木牌锁钉同源灯态 ===== */
+.sb-lamp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0 0 1.1rem;
+}
+
+.sb-lamp-card {
+  flex: 1 1 260px;
+  min-width: 240px;
+  background: var(--sb-salt-white);
+  border: 1px solid var(--sb-border);
+  border-left-width: 5px;
+  border-radius: var(--sb-radius);
+  padding: 0.7rem 0.9rem;
+  box-shadow: 0 2px 8px var(--sb-shadow);
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.sb-lamp-card.sb-lamp-red {
+  border-left-color: #b3361f;
+  background: #fdf1ee;
+}
+
+.sb-lamp-card.sb-lamp-green {
+  border-left-color: #1e7a43;
+  background: #eef7f0;
+}
+
+.sb-lamp-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.06);
+}
+
+.sb-lamp-red .sb-lamp-dot,
+.sb-lamp.sb-lamp-red .sb-lamp-dot {
+  background: #d23b22;
+  box-shadow: 0 0 10px rgba(210, 59, 34, 0.65), 0 0 0 4px rgba(210, 59, 34, 0.12);
+}
+
+.sb-lamp-green .sb-lamp-dot,
+.sb-lamp.sb-lamp-green .sb-lamp-dot {
+  background: #1f9d57;
+  box-shadow: 0 0 10px rgba(31, 157, 87, 0.6), 0 0 0 4px rgba(31, 157, 87, 0.12);
+}
+
+.sb-lamp-text {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.sb-lamp-detail {
+  font-size: 0.78rem;
+  color: var(--sb-muted);
+  line-height: 1.5;
+}
+
+.sb-lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.sb-lamp.sb-lamp-red {
+  background: #fde8e4;
+  color: #8a2f1c;
+  border: 1px solid #e8a99a;
+}
+
+.sb-lamp.sb-lamp-green {
+  background: #e4f0e8;
+  color: #1e5631;
+  border: 1px solid #9bc4a8;
+}
+
+.sb-port-closed .sb-evap-form-locked {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.sb-gate-grid {
+  display: grid;
+  gap: 0.9rem;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+
+.sb-gate-card {
+  background: var(--sb-salt-white);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius);
+  padding: 0.9rem 1rem;
+  box-shadow: 0 2px 8px var(--sb-shadow);
+}
+
+.sb-gate-card h4 {
+  margin: 0 0 0.5rem;
+  color: var(--sb-ocean);
+  font-size: 1.02rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.sb-gate-meta {
+  font-size: 0.82rem;
+  color: var(--sb-muted);
+  line-height: 1.7;
+}
+
+.sb-gate-actions {
+  margin-top: 0.6rem;
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.sb-crossread {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.8rem;
+  align-items: stretch;
+}
+
+.sb-crossread-col {
+  background: var(--sb-salt-white);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius);
+  padding: 0.8rem 1rem;
+  font-size: 0.85rem;
+  line-height: 1.7;
+}
+
+.sb-crossread-verdict {
+  align-self: center;
+  font-weight: 700;
+  writing-mode: vertical-rl;
+  letter-spacing: 0.2em;
+  padding: 0.6rem 0.35rem;
+  border-radius: 8px;
+}
+
+.sb-crossread-ok {
+  background: #e4f0e8;
+  color: #1e5631;
+}
+
+.sb-crossread-conflict {
+  background: #fde8e4;
+  color: #8a2f1c;
+}
+
+@media (max-width: 768px) {
+  .sb-crossread {
+    grid-template-columns: 1fr;
+  }
+  .sb-crossread-verdict {
+    writing-mode: horizontal-tb;
+  }
+}

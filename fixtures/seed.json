@@ -11,6 +11,12 @@
       "password_hash": "sha256:5fb7369dada62ded7dab77972a57cf852f6b8514c63b1bc9e325d4474df5a9d3",
       "role": "viewer",
       "display_name": "值班观摩·陆望"
+    },
+    {
+      "username": "cailu",
+      "password_hash": "sha256:5fb7369dada62ded7dab77972a57cf852f6b8514c63b1bc9e325d4474df5a9d3",
+      "role": "writer",
+      "display_name": "采卤伕·留印"
     }
   ],
   "tide_ledgers": [
@@ -33,6 +39,16 @@
       "recorder": "晒盐员·韩潮",
       "note": "",
       "created_at": "2025-11-29T05:40:00Z"
+    },
+    {
+      "pond_code": "XT-03",
+      "tide_date": "2026-12-03",
+      "inflow_cubic": 640.0,
+      "salinity_start": 2.4,
+      "salinity_end": 3.6,
+      "recorder": "夜班盐工·韩潮",
+      "note": "西滩夜班交接：闸链松半扣，池账木牌锁钉未入座（saltbrine-03 / TDC-03）",
+      "created_at": "2026-12-03T02:05:00Z"
     }
   ],
   "evap_readings": [
@@ -102,6 +118,74 @@
       "consignee": "渤化物流",
       "shipped_at": "2025-12-02T08:20:00Z",
       "dispatcher": "晒盐员·韩潮"
+    }
+  ],
+  "gate_plaques": [
+    {
+      "gate_key": "NC-A1",
+      "pond_code": "NC-A1",
+      "gate_name": "北滩纳潮闸 A1",
+      "source_seal_no": "NC-GATE-A1",
+      "chain_rust_no": "NC-GATE-A1",
+      "plaque_nail_no": "NC-GATE-A1",
+      "chain_loose_half_turns": 0.0,
+      "lock_state": "locked",
+      "nail_temp_c": 12.4,
+      "plaque_temp_c": 13.1,
+      "temp_diff_c": -0.7,
+      "wind_dir": "东南风",
+      "wind_level": "2级",
+      "footprint_code": "FOOT-NC-A1",
+      "note": "潮退封账，锁钉与链牌同号",
+      "locked_by": "晒盐员·韩潮",
+      "locked_at": "2025-11-28T06:30:00Z",
+      "opened_by": null,
+      "opened_at": null,
+      "updated_at": "2025-11-28T06:30:00Z"
+    },
+    {
+      "gate_key": "NC-A2",
+      "pond_code": "NC-A2",
+      "gate_name": "北滩纳潮闸 A2",
+      "source_seal_no": "NC-GATE-A2",
+      "chain_rust_no": "NC-GATE-A2",
+      "plaque_nail_no": "NC-GATE-A2",
+      "chain_loose_half_turns": 0.0,
+      "lock_state": "locked",
+      "nail_temp_c": 11.8,
+      "plaque_temp_c": 12.6,
+      "temp_diff_c": -0.8,
+      "wind_dir": "东南风",
+      "wind_level": "2级",
+      "footprint_code": "FOOT-NC-A2",
+      "note": "潮退封账，锁钉与链牌同号",
+      "locked_by": "晒盐员·韩潮",
+      "locked_at": "2025-11-29T06:10:00Z",
+      "opened_by": null,
+      "opened_at": null,
+      "updated_at": "2025-11-29T06:10:00Z"
+    },
+    {
+      "gate_key": "XT-03",
+      "pond_code": "XT-03",
+      "gate_name": "西滩闸（交接编号 saltbrine-03）",
+      "source_seal_no": "XT-GATE-03",
+      "chain_rust_no": "XT-GATE-03",
+      "plaque_nail_no": "XT-GATE-03",
+      "chain_loose_half_turns": 0.5,
+      "lock_state": "open",
+      "nail_temp_c": 3.2,
+      "plaque_temp_c": 11.8,
+      "temp_diff_c": -8.6,
+      "wind_dir": "西北风",
+      "wind_level": "3级",
+      "footprint_code": "",
+      "note": "夜班交接发现铁链锈蚀牌松半扣、木牌锁钉未入座；蒸发页绿灯仍亮，与池账冲突（TDC-03）",
+      "locked_by": null,
+      "locked_at": null,
+      "opened_by": "夜班盐工·韩潮（交接现场）",
+      "opened_at": "2026-12-03T02:10:00Z",
+      "updated_at": "2026-12-03T02:10:00Z"
     }
   ]
 }

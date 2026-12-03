@@ -150,6 +150,216 @@
       .join("");
   }
 
+  /* ===== SB-F03：西滩闸链 ↔ 池账木牌锁钉同源灯态（单一数据源 /api/tide/lock-status） ===== */
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function lampBadge(gate) {
+    const cls = gate.lamp === "green" ? "sb-lamp-green" : "sb-lamp-red";
+    const text = gate.lock_state === "locked" ? "锁钉已锁定 · 写口开" : "锁钉未锁定 · 写口禁";
+    return '<span class="sb-lamp ' + cls + '"><span class="sb-lamp-dot"></span>' + text + "</span>";
+  }
+
+  function gateCardHtml(gate) {
+    const stateText = gate.lock_state === "locked" ? "已锁定" : "未锁定（闸链松扣 " + Number(gate.chain_loose_half_turns || 0) + " 圈）";
+    const tempText =
+      gate.temp_diff_c == null
+        ? "温差未抄录"
+        : "锁钉 " + gate.nail_temp_c + "℃ / 木牌 " + gate.plaque_temp_c + "℃（温差 " + gate.temp_diff_c + "℃）";
+    const windText = gate.wind_dir ? gate.wind_dir + (gate.wind_level ? " " + gate.wind_level : "") : "风向未抄录";
+    const lockInfo = gate.locked_by
+      ? "锁钉人：" + escapeHtml(gate.locked_by) + " @ " + gate.locked_at
+      : gate.opened_by
+        ? "现场状态：" + escapeHtml(gate.opened_by) + " @ " + (gate.opened_at || "—")
+        : "—";
+    return (
+      '<article class="sb-gate-card" data-gate-key="' + escapeHtml(gate.gate_key) + '">' +
+      "<h4>" + escapeHtml(gate.gate_name || gate.gate_key) + " " + lampBadge(gate) + "</h4>" +
+      '<div class="sb-gate-meta">' +
+      "闸键：<b>" + escapeHtml(gate.gate_key) + "</b>｜池账：<b>" + escapeHtml(gate.pond_code) + "</b><br>" +
+      "同源编号：<b>" + escapeHtml(gate.source_seal_no) + "</b><br>" +
+      "铁链锈蚀编号：" + escapeHtml(gate.chain_rust_no) + "｜木牌锁钉编号：" + escapeHtml(gate.plaque_nail_no) + "<br>" +
+      "锁态：<b>" + stateText + "</b><br>" + tempText + "<br>" + windText + "<br>" + lockInfo +
+      (gate.note ? "<br>备注：" + escapeHtml(gate.note) : "") +
+      "</div>" +
+      '<div class="sb-gate-actions">' +
+      '<button type="button" class="sb-btn sb-btn-secondary" data-verify-round="1" data-gate="' + escapeHtml(gate.gate_key) + '">手工核对·第1遍</button>' +
+      '<button type="button" class="sb-btn sb-btn-secondary" data-verify-round="2" data-gate="' + escapeHtml(gate.gate_key) + '">手工核对·第2遍</button>' +
+      "</div></article>"
+    );
+  }
+
+  async function fetchLockStatus() {
+    return await api("/api/tide/lock-status");
+  }
+
+  function paintEvapWriteLamp(status, targetGate) {
+    const lamp = document.getElementById("sb-evap-write-lamp");
+    const text = document.getElementById("sb-evap-write-lamp-text");
+    const submit = document.getElementById("sb-evap-submit");
+    const hint = document.getElementById("sb-evap-port-hint");
+    if (!status) return null;
+    const gate = targetGate || status.west_beach || (status.gates || [])[0];
+    if (!lamp || !gate) return null;
+    // 灯态只认同源锁态载荷：write_port_open 由后端按 lock_state 派生
+    const open = gate.write_port_open === true || gate.lock_state === "locked";
+    lamp.classList.remove("sb-lamp-red", "sb-lamp-green");
+    lamp.classList.add(open ? "sb-lamp-green" : "sb-lamp-red");
+    lamp.setAttribute("data-write-port", open ? "open" : "closed");
+    lamp.setAttribute("data-gate-key", gate.gate_key);
+    if (text) {
+      text.textContent =
+        (open ? "写口绿灯：" : "写口红灯：") +
+        gate.gate_name + "（" + gate.source_seal_no + "）" + (open ? "锁钉已核验，正式采集放行" : "未锁定，正式写口禁开");
+    }
+    if (submit) submit.disabled = !open;
+    if (hint) {
+      if (open) {
+        hint.className = "sb-alert sb-alert-ok";
+        hint.textContent = "池账木牌锁钉已锁定（" + gate.source_seal_no + "），正式写口开启。";
+      } else {
+        hint.className = "sb-alert sb-alert-error";
+        hint.textContent =
+          "西滩 " + gate.gate_key + " 池账木牌锁钉未锁定（闸链松扣 " +
+          Number(gate.chain_loose_half_turns || 0) + " 圈）；请到「纳潮池账」页核验同源编号并锁钉后再采集。";
+      }
+    }
+    return gate;
+  }
+
+  async function renderEvapLamps() {
+    const status = await fetchLockStatus();
+    const strip = document.getElementById("sb-evap-lock-lamp");
+    if (strip) {
+      strip.innerHTML = (status.gates || []).map(function (g) {
+        return '<div class="sb-lamp-card ' + (g.lamp === "green" ? "sb-lamp-green" : "sb-lamp-red") + '">' +
+          '<span class="sb-lamp-dot"></span><div>' +
+          '<div class="sb-lamp-text">' + escapeHtml(g.gate_name || g.gate_key) + " " +
+          (g.lock_state === "locked" ? "绿灯·已锁" : "红灯·未锁") + "</div>" +
+          '<div class="sb-lamp-detail">同源号 ' + escapeHtml(g.source_seal_no) +
+          "｜松扣 " + Number(g.chain_loose_half_turns || 0) + " 圈｜" +
+          (g.wind_dir || "风向未抄录") + "</div></div></div>";
+      }).join("");
+    }
+    return status;
+  }
+
+  async function renderGatePanel() {
+    const panel = document.getElementById("sb-gate-panel");
+    if (!panel) return null;
+    const status = await fetchLockStatus();
+    panel.innerHTML = (status.gates || []).map(gateCardHtml).join("") || '<div class="sb-card">暂无闸牌台账</div>';
+    const select = document.getElementById("sb-gate-key-select");
+    if (select) {
+      const current = select.value;
+      select.innerHTML = (status.gates || [])
+        .map(function (g) {
+          return '<option value="' + escapeHtml(g.gate_key) + '">' +
+            escapeHtml(g.gate_key) + " " + escapeHtml(g.gate_name || "") + "（" +
+            (g.lock_state === "locked" ? "已锁" : "未锁") + "）</option>";
+        })
+        .join("");
+      if (current) select.value = current;
+    }
+    panel.querySelectorAll("[data-verify-round]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const key = btn.getAttribute("data-gate");
+        const round = parseInt(btn.getAttribute("data-verify-round"), 10);
+        const gate = (status.gates || []).find(function (g) { return g.gate_key === key; });
+        try {
+          await api("/api/tide/gates/" + encodeURIComponent(key) + "/verify", {
+            method: "POST",
+            body: {
+              round: round,
+              chain_rust_no_seen: gate.chain_rust_no,
+              plaque_nail_no_seen: gate.plaque_nail_no,
+              note: "页面发起第" + round + "遍手工核对（链号/木牌号对读）",
+            },
+          });
+          showAlert("sb-ponds-alert", key + " 第" + round + "遍手工核对一致，已入编年", false);
+          renderGatePanel();
+        } catch (err) {
+          showAlert("sb-ponds-alert", "核对失败：" + err.message, true);
+        }
+      });
+    });
+    return status;
+  }
+
+  async function renderIndexGateLamp() {
+    const mount = document.getElementById("sb-index-gate-lamp");
+    if (!mount) return;
+    const status = await fetchLockStatus();
+    mount.innerHTML = (status.gates || [])
+      .map(function (g) {
+        return '<div class="sb-lamp-card ' + (g.lamp === "green" ? "sb-lamp-green" : "sb-lamp-red") + '">' +
+          '<span class="sb-lamp-dot"></span><div>' +
+          '<div class="sb-lamp-text">' + escapeHtml(g.gate_name || g.gate_key) + "：" +
+          (g.lock_state === "locked" ? "锁钉已锁定" : "未锁定 · 写口禁") + "</div>" +
+          '<div class="sb-lamp-detail">' + escapeHtml(g.source_seal_no) +
+          "｜温差 " + (g.temp_diff_c == null ? "—" : g.temp_diff_c + "℃") +
+          "｜" + escapeHtml(g.wind_dir || "风向未抄录") + "</div></div></div>";
+      })
+      .join("");
+  }
+
+  async function renderInspectCrossread() {
+    const evapBox = document.getElementById("sb-crossread-evap");
+    const gateBox = document.getElementById("sb-crossread-gate");
+    const verdict = document.getElementById("sb-crossread-verdict");
+    if (!evapBox || !gateBox || !verdict) return;
+    const [readings, status] = await Promise.all([
+      api("/api/evap/readings"),
+      fetchLockStatus(),
+    ]);
+    const latest = (readings.items || [])[0];
+    const west = status.west_beach;
+    if (latest) {
+      evapBox.innerHTML =
+        "<b>蒸发最新正式点</b><br>池：" + escapeHtml(latest.pool_code) +
+        "<br>卤度：" + latest.brix_value + "°Brix" +
+        "<br>采样：" + escapeHtml(latest.sampled_at) +
+        "<br>操作员：" + escapeHtml(latest.operator_name) +
+        "<br>来源：" + escapeHtml(latest.refract_source) +
+        (latest.tide_ledger_id ? "<br>关联池账ID：" + latest.tide_ledger_id : "");
+    } else {
+      evapBox.textContent = "蒸发最新点：暂无正式采集";
+    }
+    if (west) {
+      gateBox.innerHTML =
+        "<b>池账木牌留影（同源锁钉）</b><br>闸：" + escapeHtml(west.gate_name || west.gate_key) +
+        "<br>同源号：" + escapeHtml(west.source_seal_no) +
+        "<br>锁态：<b>" + (west.lock_state === "locked" ? "已锁定" : "未锁定（松扣 " + Number(west.chain_loose_half_turns || 0) + " 圈）") + "</b>" +
+        "<br>温差：" + (west.temp_diff_c == null ? "—" : west.temp_diff_c + "℃") +
+        "｜风向：" + escapeHtml(west.wind_dir || "—");
+    } else {
+      gateBox.textContent = "池账木牌：暂无台账";
+    }
+    // 对读判定：最新点所属受控闸必须已锁；未锁闸出现新正式点即冲突（TDC-03）。
+    let matchedGate = null;
+    if (latest) {
+      matchedGate = (status.gates || []).find(function (g) {
+        return latest.pool_code && latest.pool_code.indexOf(g.pond_code) === 0;
+      });
+    }
+    if (matchedGate && matchedGate.lock_state !== "locked") {
+      verdict.textContent = "对读冲突";
+      verdict.className = "sb-crossread-verdict sb-crossread-conflict";
+    } else if (matchedGate && matchedGate.lock_state === "locked") {
+      verdict.textContent = "对读一致";
+      verdict.className = "sb-crossread-verdict sb-crossread-ok";
+    } else {
+      verdict.textContent = "常规册对读";
+      verdict.className = "sb-crossread-verdict sb-crossread-ok";
+    }
+  }
+
   async function pageIndex() {
     requireAuth();
     mountTopbar("index");
@@ -167,6 +377,7 @@
       { key: "ship_ton", format: formatTon },
       { key: "shipped_at" },
     ]);
+    await renderIndexGateLamp();
   }
 
   async function pageLogin() {
@@ -207,9 +418,11 @@
       { key: "salinity_end" },
       { key: "recorder" },
     ]);
+    await renderGatePanel();
     const user = getUser();
-  const form = document.getElementById("sb-tide-form");
-    if (form && user.role === "writer") {
+    const form = document.getElementById("sb-tide-form");
+    if (form && user.role === "writer" && !form.dataset.sbWired) {
+      form.dataset.sbWired = "1";
       form.classList.remove("sb-hidden");
       form.addEventListener("submit", async function (ev) {
         ev.preventDefault();
@@ -233,6 +446,36 @@
         }
       });
     }
+
+    const lockForm = document.getElementById("sb-gate-lock-form");
+    if (lockForm && user.role === "writer" && !lockForm.dataset.sbWired) {
+      lockForm.dataset.sbWired = "1";
+      lockForm.classList.remove("sb-hidden");
+      lockForm.addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        const fd = new FormData(lockForm);
+        const key = (fd.get("gate_key") || "XT-03").toString().trim();
+        try {
+          await api("/api/tide/gates/" + encodeURIComponent(key) + "/lock", {
+            method: "POST",
+            body: {
+              nail_no: fd.get("nail_no"),
+              chain_no: fd.get("chain_no"),
+              temp_nail_c: parseFloat(fd.get("temp_nail_c")),
+              temp_plaque_c: parseFloat(fd.get("temp_plaque_c")),
+              wind_dir: fd.get("wind_dir"),
+              wind_level: fd.get("wind_level"),
+              footprint_code: fd.get("footprint_code") || "",
+              note: fd.get("note") || "",
+            },
+          });
+          showAlert("sb-ponds-alert", key + " 同源锁钉核验通过，池账已锁定；蒸发写口转绿", false);
+          await renderGatePanel();
+        } catch (err) {
+          showAlert("sb-ponds-alert", "锁钉被拒：" + err.message, true);
+        }
+      });
+    }
   }
 
   async function pageEvaporate() {
@@ -245,10 +488,77 @@
       { key: "brix_value" },
       { key: "refract_source" },
       { key: "operator_name" },
+      { key: "id", format: function () { return "正式册"; } },
     ]);
     const form = document.getElementById("sb-evap-form");
     const user = getUser();
-    if (form && user.role === "writer") {
+
+    let lockStatus = null;
+    try {
+      lockStatus = await renderEvapLamps();
+    } catch (_e) {
+      lockStatus = null;
+    }
+    const tideList = await api("/api/tide/ledgers").catch(function () { return { items: [] }; });
+    const ledgerPond = {};
+    (tideList.items || []).forEach(function (r) { ledgerPond[String(r.id)] = r.pond_code; });
+
+    const ledgerInput = form ? form.querySelector('input[name="tide_ledger_id"]') : null;
+    const poolInput = form ? form.querySelector('input[name="pool_code"]') : null;
+    if (ledgerInput && !ledgerInput.value) {
+      const xt = (tideList.items || []).find(function (r) { return r.pond_code === "XT-03"; });
+      if (xt) ledgerInput.value = String(xt.id);
+    }
+
+    function resolveTargetGate() {
+      if (!lockStatus) return null;
+      const lid = ledgerInput && ledgerInput.value ? parseInt(ledgerInput.value, 10) : null;
+      if (lid && ledgerPond[String(lid)]) {
+        const byPond = (lockStatus.gates || []).find(function (g) {
+          return g.pond_code === ledgerPond[String(lid)];
+        });
+        if (byPond) return byPond;
+      }
+      const pool = poolInput && poolInput.value ? poolInput.value.trim().toUpperCase() : "";
+      if (pool) {
+        const matches = (lockStatus.gates || [])
+          .filter(function (g) { return pool.indexOf(g.pond_code) === 0; })
+          .sort(function (a, b) { return b.pond_code.length - a.pond_code.length; });
+        if (matches.length) return matches[0];
+      }
+      return lockStatus.west_beach || (lockStatus.gates || [])[0] || null;
+    }
+
+    function refreshPort() {
+      const target = resolveTargetGate();
+      const gate = paintEvapWriteLamp(lockStatus, target);
+      if (user.role !== "writer") {
+        const submit = document.getElementById("sb-evap-submit");
+        const hint = document.getElementById("sb-evap-port-hint");
+        if (submit) submit.disabled = true;
+        if (hint) {
+          hint.className = "sb-alert sb-alert-error";
+          hint.textContent = "当前为只读席，身份鉴权禁止代签蒸发写口；请使用写权限账号（salter/cailu）。";
+        }
+      }
+      return gate;
+    }
+    try {
+      refreshPort();
+    } catch (lampErr) {
+      console.error("写口灯态渲染失败", lampErr);
+    }
+    if (ledgerInput && !ledgerInput.dataset.sbWired) {
+      ledgerInput.dataset.sbWired = "1";
+      ledgerInput.addEventListener("input", refreshPort);
+    }
+    if (poolInput && !poolInput.dataset.sbWired) {
+      poolInput.dataset.sbWired = "1";
+      poolInput.addEventListener("input", refreshPort);
+    }
+
+    if (form && user.role === "writer" && !form.dataset.sbWired) {
+      form.dataset.sbWired = "1";
       form.addEventListener("submit", async function (ev) {
         ev.preventDefault();
         const fd = new FormData(form);
@@ -264,10 +574,11 @@
                 : null,
             },
           });
-          showAlert("sb-evap-alert", "卤度采集已保存", false);
+          showAlert("sb-evap-alert", "正式卤度采集已保存入正式册（锁态事务核验通过）", false);
           pageEvaporate();
         } catch (err) {
           showAlert("sb-evap-alert", err.message, true);
+          refreshPort();
         }
       });
     }
@@ -451,6 +762,14 @@
       document.getElementById("sb-humidity-status").textContent = JSON.stringify(h, null, 2);
     }
     await refresh();
+    renderInspectCrossread().catch(function (err) {
+      const v = document.getElementById("sb-crossread-verdict");
+      if (v) {
+        v.textContent = "对读失败";
+        v.className = "sb-crossread-verdict sb-crossread-conflict";
+      }
+      console.error("crossread failed", err);
+    });
     const user = getUser();
     if (user.role === "writer") {
       document.getElementById("sb-stub-actions").classList.remove("sb-hidden");

@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-_SCHEMA_VERSION = 3
+_SCHEMA_VERSION = 4
 _THREAD_LOCAL = threading.local()
 
 DEFAULT_DB_ENV = "SALTBRINE_DB"
@@ -39,6 +39,7 @@ class SaltbrineStore:
 
     def __init__(self, db_path: Optional[str] = None) -> None:
         self.db_path = db_path or resolve_db_path()
+        Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._ensure_schema()
 
@@ -56,10 +57,15 @@ class SaltbrineStore:
         return _THREAD_LOCAL.conn
 
     @contextmanager
-    def transaction(self):
+    def transaction(self, immediate: bool = False):
         conn = self.connection()
         with self._lock:
             try:
+                # 甲口径要求核验与写入处于同一写事务：显式 BEGIN IMMEDIATE，
+                # 使锁态/身份 SELECT 与后续 INSERT 共享同一事务快照并立即取得写锁
+                # （跨进程/多 worker 下同样成立；单进程内另有 RLock 串行化）。
+                if immediate and not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
                 yield conn
                 conn.commit()
             except Exception:
@@ -184,6 +190,65 @@ class SaltbrineStore:
                 conn.execute(
                     "ALTER TABLE sb_evap_reading ADD COLUMN humidity_source TEXT NOT NULL DEFAULT 'manual'"
                 )
+        if from_ver < 4:
+            # SB-F03（saltbrine-03 / TDC-03）：西滩闸链与池账木牌锁钉同源台账。
+            # 锁态是蒸发采集写口的唯一同源依据，禁止口述锁态代签。
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS sb_gate_plaque (
+                    gate_key TEXT PRIMARY KEY,
+                    pond_code TEXT NOT NULL UNIQUE,
+                    gate_name TEXT NOT NULL,
+                    source_seal_no TEXT NOT NULL,
+                    chain_rust_no TEXT NOT NULL,
+                    plaque_nail_no TEXT NOT NULL,
+                    chain_loose_half_turns REAL NOT NULL DEFAULT 0,
+                    lock_state TEXT NOT NULL DEFAULT 'open'
+                        CHECK(lock_state IN ('open','locked')),
+                    nail_temp_c REAL,
+                    plaque_temp_c REAL,
+                    temp_diff_c REAL,
+                    wind_dir TEXT NOT NULL DEFAULT '',
+                    wind_level TEXT NOT NULL DEFAULT '',
+                    footprint_code TEXT NOT NULL DEFAULT '',
+                    note TEXT NOT NULL DEFAULT '',
+                    locked_by TEXT,
+                    locked_at TEXT,
+                    opened_by TEXT,
+                    opened_at TEXT,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS sb_gate_verify (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    gate_key TEXT NOT NULL,
+                    round INTEGER NOT NULL CHECK(round IN (1,2)),
+                    chain_rust_no_seen TEXT NOT NULL,
+                    plaque_nail_no_seen TEXT NOT NULL,
+                    matched INTEGER NOT NULL,
+                    checker TEXT NOT NULL,
+                    checker_username TEXT NOT NULL DEFAULT '',
+                    note TEXT NOT NULL DEFAULT '',
+                    checked_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS sb_contention_trace (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    resource_key TEXT NOT NULL,
+                    winner TEXT NOT NULL,
+                    loser TEXT NOT NULL,
+                    loser_action TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    detail_json TEXT NOT NULL,
+                    recorded_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_gate_verify_gate
+                    ON sb_gate_verify(gate_key, round);
+                CREATE INDEX IF NOT EXISTS idx_contention_resource
+                    ON sb_contention_trace(resource_key, id);
+                """
+            )
+            # D1 修复：旧 v3 库升级时启动种子因 operator 非空被跳过，必须在迁移内
+            # 幂等回填 F03 闸牌台账，否则 resolve_gate 为空会静默放行未锁写入。
+            self._backfill_f03_gate_plaques(conn)
         if from_ver < 2:
             conn.executescript(
                 """
@@ -202,6 +267,60 @@ class SaltbrineStore:
             "INSERT OR REPLACE INTO sb_meta(key, value) VALUES('schema_version', ?)",
             (str(_SCHEMA_VERSION),),
         )
+
+    def _backfill_f03_gate_plaques(self, conn: sqlite3.Connection) -> int:
+        """v4 升级回填：从 ``fixtures/seed.json`` 幂等补建 F03 闸牌同源台账。
+
+        旧 v3 库（既有 Docker 命名卷 / 历史 data 库）升级到本版时，``on_startup``
+        的整包种子会因 ``sb_operator`` 非空而跳过；若 v4 迁移只建表不回填，
+        ``TideLockFlow.resolve_gate`` 查无闸牌便会跳过写口闸，主链路在升级库上
+        静默失效（复审 D1）。这里以 ``gate_key`` 为键 ``INSERT OR IGNORE``，
+        不覆盖已存在闸牌的运行态（如已锁定）。
+        """
+        seed_path = Path(__file__).resolve().parent.parent / "fixtures" / "seed.json"
+        if not seed_path.is_file():
+            return 0
+        try:
+            payload = json.loads(seed_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            return 0
+        n = 0
+        for row in payload.get("gate_plaques", []):
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO sb_gate_plaque(
+                    gate_key, pond_code, gate_name, source_seal_no,
+                    chain_rust_no, plaque_nail_no, chain_loose_half_turns,
+                    lock_state, nail_temp_c, plaque_temp_c, temp_diff_c,
+                    wind_dir, wind_level, footprint_code, note,
+                    locked_by, locked_at, opened_by, opened_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    row["gate_key"],
+                    row["pond_code"],
+                    row.get("gate_name", row["gate_key"]),
+                    row["source_seal_no"],
+                    row.get("chain_rust_no", row["source_seal_no"]),
+                    row.get("plaque_nail_no", row["source_seal_no"]),
+                    row.get("chain_loose_half_turns", 0.0),
+                    row.get("lock_state", "open"),
+                    row.get("nail_temp_c"),
+                    row.get("plaque_temp_c"),
+                    row.get("temp_diff_c"),
+                    row.get("wind_dir", ""),
+                    row.get("wind_level", ""),
+                    row.get("footprint_code", ""),
+                    row.get("note", ""),
+                    row.get("locked_by"),
+                    row.get("locked_at"),
+                    row.get("opened_by"),
+                    row.get("opened_at"),
+                    row.get("updated_at", self.now_iso()),
+                ),
+            )
+            n += int(cur.rowcount or 0)
+        return n
 
     def now_iso(self) -> str:
         return datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
@@ -249,7 +368,54 @@ class SaltbrineStore:
             counts["salt_mounds"] = mound_count
             ship_count = self._seed_ship(conn, payload.get("shipments", []))
             counts["shipments"] = ship_count
+            gate_count = self._seed_gate_plaques(conn, payload.get("gate_plaques", []))
+            counts["gate_plaques"] = gate_count
         return counts
+
+    def _seed_gate_plaques(self, conn: sqlite3.Connection, rows: Iterable[Dict]) -> int:
+        n = 0
+        for row in rows:
+            exists = conn.execute(
+                "SELECT 1 FROM sb_gate_plaque WHERE gate_key=?",
+                (row["gate_key"],),
+            ).fetchone()
+            if exists:
+                continue
+            conn.execute(
+                """
+                INSERT INTO sb_gate_plaque(
+                    gate_key, pond_code, gate_name, source_seal_no,
+                    chain_rust_no, plaque_nail_no, chain_loose_half_turns,
+                    lock_state, nail_temp_c, plaque_temp_c, temp_diff_c,
+                    wind_dir, wind_level, footprint_code, note,
+                    locked_by, locked_at, opened_by, opened_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    row["gate_key"],
+                    row["pond_code"],
+                    row.get("gate_name", row["gate_key"]),
+                    row["source_seal_no"],
+                    row.get("chain_rust_no", row["source_seal_no"]),
+                    row.get("plaque_nail_no", row["source_seal_no"]),
+                    row.get("chain_loose_half_turns", 0.0),
+                    row.get("lock_state", "open"),
+                    row.get("nail_temp_c"),
+                    row.get("plaque_temp_c"),
+                    row.get("temp_diff_c"),
+                    row.get("wind_dir", ""),
+                    row.get("wind_level", ""),
+                    row.get("footprint_code", ""),
+                    row.get("note", ""),
+                    row.get("locked_by"),
+                    row.get("locked_at"),
+                    row.get("opened_by"),
+                    row.get("opened_at"),
+                    row.get("updated_at", self.now_iso()),
+                ),
+            )
+            n += 1
+        return n
 
     def _seed_operators(self, conn: sqlite3.Connection, rows: Iterable[Dict]) -> int:
         n = 0
